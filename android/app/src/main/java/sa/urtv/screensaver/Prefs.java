@@ -14,15 +14,13 @@ final class Prefs {
 
     // TheSportsDB id, Arabic name; more teams come from the in-app search
     static final String[][] TEAM_PRESETS = {
-        {"136013", "الهلال"}, {"136137", "المنتخب السعودي"},
+        {"139094", "الهلال السوداني"}, {"139750", "المريخ"},
     };
 
     // League name exactly as TheSportsDB spells it (checked from CI, .github/tools/fetch_leagues.py), Arabic label.
     // Teams are fetched by name: with the free key, lookup_all_teams.php ignores the id and always
     // returns the same English League One sample.
     static final String[][] LEAGUES = {
-        {"Saudi-Arabian Pro League", "دوري روشن السعودي"},
-        {"Saudi First Division League", "دوري يلو (الدرجة الأولى)"},
         {"English Premier League", "الدوري الإنجليزي"},
         {"Spanish La Liga", "الدوري الإسباني"},
         {"Italian Serie A", "الدوري الإيطالي"},
@@ -40,7 +38,6 @@ final class Prefs {
     // The free key lists only the first 10 clubs of a league (alphabetical): clubs we want listed anyway.
     // League name, team id, English name; ids from .github/tools/find_teams.py (CI).
     static final String[][] LEAGUE_EXTRA = {
-        {"Saudi First Division League", "150643", "Al-Zulfi"},
     };
 
     // TVMaze genre (sent to the page), Arabic label

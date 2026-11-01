@@ -15,7 +15,8 @@ REL=https://github.com/tshi-dev/UrTV/releases/download/${APK_TAG:-apk-latest}   
 what="${1:?usage: optimize/install.sh saver|launcher|all|extras}"
 
 push_install() {   # $1 apk name, $2 package
-  curl -fsSL -o "optimize/$1" "$REL/$1"
+  # LOCAL_APK=1: install the APK already in optimize/ (a local build) instead of downloading it
+  [ "${LOCAL_APK:-}" = 1 ] || curl -fsSL -o "optimize/$1" "$REL/$1"
   "$PY" -I optimize/tv.py --push-b64 "optimize/$1" "/data/local/tmp/$1"
   local out
   out=$("$PY" -I optimize/tv.py "pm install -r /data/local/tmp/$1")
