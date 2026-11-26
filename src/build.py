@@ -197,6 +197,81 @@ def data_uri(path, mime):
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
+# tv.html must also run in old TV WebViews that cannot be updated (seen: WebView 66 on an Android 9 set, locked
+# to the maker's key). Chrome 66 lacks ?. ?? and class fields (JS), and clamp() min() max(), inset and flex gap
+# (CSS). template.html is written without that syntax (checked below); the CSS gets fallbacks the old engine
+# reads and a new one overrides; Array flat/flatMap are polyfilled.
+LEGACY_SYNTAX = re.compile(r"\?\.(?!\d)|\?\?|^\s*(static\s+)?#[A-Za-z_]\w*\s*[=;(]", re.M)
+POLYFILLS = """if(!Array.prototype.flat){Object.defineProperty(Array.prototype,'flat',{configurable:true,writable:true,value:function(d){d=d===undefined?1:Math.floor(d);return d<1?Array.prototype.slice.call(this):Array.prototype.reduce.call(this,function(a,v){return a.concat(Array.isArray(v)?v.flat(d-1):v)},[])}})}
+if(!Array.prototype.flatMap){Object.defineProperty(Array.prototype,'flatMap',{configurable:true,writable:true,value:function(f,t){return Array.prototype.map.call(this,f,t).flat()}})}
+(function(){var d=document.createElement('div');d.style.cssText='display:flex;flex-direction:column;row-gap:1px;position:absolute';d.appendChild(document.createElement('div'));d.appendChild(document.createElement('div'));document.documentElement.appendChild(d);if(d.scrollHeight!==1)document.documentElement.classList.add('nogap');d.remove()})();
+"""
+
+
+def _split_args(s):
+    """'12px,min(17vw,31vh),345px' -> top-level comma parts"""
+    out, depth, cur = [], 0, ""
+    for ch in s:
+        if ch == "," and depth == 0:
+            out.append(cur.strip()); cur = ""
+            continue
+        depth += ch == "("
+        depth -= ch == ")"
+        cur += ch
+    return out + [cur.strip()]
+
+
+def _plain_value(v):
+    """clamp(a,b,c) -> b; min()/max() -> the viewport-relative argument, else the first. Nested ones too."""
+    m = re.search(r"\b(clamp|min|max)\(", v)
+    if not m:
+        return v
+    start, depth, i = m.end(), 1, m.end()
+    while depth:
+        depth += {"(": 1, ")": -1}.get(v[i], 0)
+        i += 1
+    args = _split_args(v[start:i - 1])
+    pick = args[1] if m.group(1) == "clamp" else next((a for a in args if re.search(r"v[wh]\b", a)), args[0])
+    return _plain_value(v[:m.start()] + _plain_value(pick) + v[i:])
+
+
+def legacy_css(css):
+    def decl(m):
+        prop, val = m.group(1), m.group(2)
+        if prop == "inset":
+            return "".join(f"{side}:{val};" for side in ("top", "right", "bottom", "left")) + m.group(0)
+        if re.search(r"\b(clamp|min|max)\(", val):
+            return f"{prop}:{_plain_value(val)};" + m.group(0)
+        return m.group(0)
+    css = re.sub(r"(?<![\w-])([a-z-]+):([^;{}]+?)(?:;|(?=\}))", decl, css)
+    # flex gap: margins on .nogap pages (the script above tells), on the side that faces the previous item in RTL
+    extra = []
+    for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        if not re.search(r"display:\s*(inline-)?flex", body):
+            continue
+        gap = re.search(r"(?<![\w-])gap:\s*([^;]+)", body)
+        if not gap or gap.group(1).strip() == "0":
+            continue
+        side = "margin-top" if re.search(r"flex-direction:\s*column\b", body) else "margin-right"
+        for s in sel.split(","):
+            s = s.strip()
+            if s and not s.startswith("@"):
+                extra.append(f".nogap {s}>*+*{{{side}:{gap.group(1).strip()}}}")
+    return css + "\n  " + "\n  ".join(extra) + "\n"
+
+
+def legacy_page(page):
+    style = re.search(r"<style>(.*?)</style>", page, re.S)
+    page = page[:style.start(1)] + legacy_css(style.group(1)) + page[style.end(1):]
+    script = re.search(r"<script>(.*?)</script>", page, re.S)
+    js = script.group(1)
+    for m in LEGACY_SYNTAX.finditer(js):
+        line = js.count("\n", 0, m.start()) + 1
+        if not js.splitlines()[line - 1].lstrip().startswith("//"):
+            raise SystemExit(f"src/template.html script line {line}: {m.group(0)!r} breaks old TV WebViews (Chrome 66)")
+    return page[:script.start(1)] + "\n" + POLYFILLS + js + page[script.end(1):]
+
+
 def main():
     html = (ROOT / "src/template.html").read_text(encoding="utf-8")
     # 2 KB, so inlined in both pages
@@ -217,9 +292,12 @@ def main():
         for bg in bgs:
             u = data_uri(bg_dir / bg["file"], "image/jpeg") if inline else REPO + "assets/backgrounds/" + bg["file"]
             entries.append(f'  {{u:"{u}", c:{json.dumps(bg["credit"], ensure_ascii=False)}, d:{bg["brightness"]}}}')
+        page = page.replace("__BG_SET__", ",\n".join(entries))
+        if not inline:
+            page = legacy_page(page)
         out = ROOT / "dist" / name
         out.parent.mkdir(exist_ok=True)
-        out.write_text(page.replace("__BG_SET__", ",\n".join(entries)), encoding="utf-8")
+        out.write_text(page, encoding="utf-8")
         print(f"wrote {out.relative_to(ROOT)} ({out.stat().st_size / 1e6:.1f} MB)")
 
 
