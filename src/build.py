@@ -257,6 +257,8 @@ def legacy_css(css):
             s = s.strip()
             if s and not s.startswith("@"):
                 extra.append(f".nogap {s}>*+*{{{side}:{gap.group(1).strip()}}}")
+    # an old engine spreads letter-spaced Arabic apart and breaks the joins; a new one ignores it for Arabic
+    extra.append(".nogap *{letter-spacing:normal!important}")
     return css + "\n  " + "\n  ".join(extra) + "\n"
 
 

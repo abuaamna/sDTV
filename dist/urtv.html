@@ -201,7 +201,7 @@
   .mrow{display:flex;flex-direction:row;gap:1.6vw;align-items:flex-end;justify-content:flex-end;min-width:0}
   .mblock{text-align:left;flex:0 1 auto;min-width:0;max-width:100%}
   .mblock:not(:last-child){padding-inline-end:1.6vw;border-inline-end:1px solid rgba(220,184,111,.25)}
-  .mrow:has(.mblock + .mblock) .big{font-size:clamp(18px,1.6vw,34px)}
+  .mrow .mblock:not(:only-child) .big{font-size:clamp(18px,1.6vw,34px)}
   .mblock .big{justify-content:flex-end;min-width:0}
   .mrow.flip .mblock{animation:weekIn .5s ease both}
   .mrow.flip .mblock + .mblock{animation-delay:.08s}
@@ -392,6 +392,8 @@ function tickClock(){
   document.getElementById('ck-ap').textContent = p.h < 12 ? 'ص' : 'م';
 }
 
+const HIJRI_MONTHS = ['محرم','صفر','ربيع الأول','ربيع الآخر','جمادى الأولى','جمادى الآخرة',
+  'رجب','شعبان','رمضان','شوال','ذو القعدة','ذو الحجة'];
 function tickDates(){
   const now = new Date();
   try{
@@ -399,6 +401,13 @@ function tickDates(){
       timeZone: CONFIG.timezone, weekday:'long', day:'numeric', month:'long', year:'numeric'
     }).format(now);
     h = h.replace(/\s*هـ\s*$/,'').replace(/،\s*$/,'');
+    // old ICU (WebView 66) gets the day and year right but names the month in Gregorian ("يونيو")
+    if(!HIJRI_MONTHS.some(n => h.indexOf(n) >= 0)){
+      const part = o => +new Intl.DateTimeFormat('en-u-ca-islamic-umalqura',Object.assign({timeZone:CONFIG.timezone},o))
+        .format(now).replace(/[^0-9]/g,'');
+      const wd = new Intl.DateTimeFormat('ar-SA',{timeZone:CONFIG.timezone,weekday:'long'}).format(now);
+      h = `${wd}، ${ar(part({day:'numeric'}))} ${HIJRI_MONTHS[part({month:'numeric'}) - 1]} ${ar(part({year:'numeric'}))}`;
+    }
     document.getElementById('hijri').textContent = h + ' هـ';
   }catch(e){}
   try{
